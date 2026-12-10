@@ -19,9 +19,19 @@ V = ROOT / "captures" / "video"
 OUT = V / "hydroloop_v0_draft.mp4"
 W, H, FPS = 1920, 1080, 30
 FADE = 0.5
-FONT = "C:/Windows/Fonts/arial.ttf"
+FONTS = ["C:/Windows/Fonts/arial.ttf", "/System/Library/Fonts/Supplemental/Arial.ttf",
+         "/Library/Fonts/Arial.ttf", "DejaVuSans.ttf"]  # Windows, macOS, fallback
 
-SIM_CAPTION = "Simulator of the planned ESP32 logic - hardware being sourced"
+
+def load_font(size: int):
+    for f in FONTS:
+        try:
+            return ImageFont.truetype(f, size)
+        except OSError:
+            continue
+    return ImageFont.load_default(size)
+
+SIM_CAPTION = "Simulator mirrors planned ESP32 firmware logic - hardware being sourced"
 
 # (caption, [(source, seconds), ...]); source is a PNG/video in captures/video.
 # A video entry may be (name, seconds, start_offset).
@@ -45,7 +55,7 @@ def caption_image(text: str) -> np.ndarray:
     """RGBA caption bar, 1920x96: translucent dark band with centred white text."""
     img = Image.new("RGBA", (W, 96), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
-    f = ImageFont.truetype(FONT, 34)
+    f = load_font(34)
     tw = d.textlength(text, font=f)
     pad = 36
     x0 = (W - tw) / 2 - pad

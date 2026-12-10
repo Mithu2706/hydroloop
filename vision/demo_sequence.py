@@ -3,6 +3,9 @@
 The counts are SCRIPTED, not detected: they rise (polluted water arriving), hold, then fall
 (the filter intercepting particles), so the pump visibly turns ON and then OFF.
 Each value is sent as `GET /count?n=<count>&src=demo`, the same request the counter sends.
+With --with-turbidity, a scripted turbidity drop that follows the count (peaking near 11 %, below the
+15 % trigger) is also sent first as `GET /sim?turbidity_drop=<pct>` (the simulator only; a real ESP32 reads
+its own sensor and has no /sim).
 
     python vision/demo_sequence.py                          # to the mock on 127.0.0.1:5000
     python vision/demo_sequence.py --esp32 192.168.4.1 --interval 0.5
@@ -27,12 +30,18 @@ def default_sequence() -> list[int]:
     return rise + hold + fall + low
 
 
+def default_turbidity(sequence: list[int] | None = None) -> list[float]:
+    """Scripted turbidity drop (% below baseline) that follows the count: about 0.62 % per particle."""
+    return [round(n * 0.62, 1) for n in (sequence if sequence is not None else default_sequence())]
+
+
 def url_for(host: str, n: int) -> str:
     host = host.strip().removeprefix("http://").removeprefix("https://").rstrip("/")
     return f"http://{host}/count?n={n}&src=demo"
 
 
-def run(host: str, sequence: list[int], interval: float, reset: bool = True) -> int:
+def run(host: str, sequence: list[int], interval: float, reset: bool = True,
+        turbidity: list[float] | None = None) -> int:
     base = host.strip().removeprefix("http://").removeprefix("https://").rstrip("/")
     if reset:
         try:
@@ -41,6 +50,11 @@ def run(host: str, sequence: list[int], interval: float, reset: bool = True) -> 
             pass  # a real ESP32 has no /reset; that's fine
     errors = 0
     for i, n in enumerate(sequence):
+        if turbidity is not None:
+            try:
+                requests.get(f"http://{base}/sim?turbidity_drop={turbidity[i]}", timeout=2)
+            except requests.RequestException:
+                pass  # only the simulator has /sim
         try:
             r = requests.get(url_for(host, n), timeout=2)
             pump = r.json().get("pump", "?") if r.ok else f"HTTP {r.status_code}"
@@ -57,8 +71,12 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--esp32", default=DEFAULT_HOST, help="host[:port] (default 127.0.0.1:5000)")
     ap.add_argument("--interval", type=float, default=1.0, help="seconds between counts (default 1.0)")
     ap.add_argument("--no-reset", action="store_true", help="don't call /reset first")
+    ap.add_argument("--with-turbidity", action="store_true",
+                    help="also send a scripted turbidity drop via /sim (simulator only)")
     args = ap.parse_args(argv)
-    errors = run(args.esp32, default_sequence(), args.interval, reset=not args.no_reset)
+    seq = default_sequence()
+    turb = default_turbidity(seq) if args.with_turbidity else None
+    errors = run(args.esp32, seq, args.interval, reset=not args.no_reset, turbidity=turb)
     if errors:
         print(f"{errors} sends failed", file=sys.stderr)
     return 1 if errors else 0

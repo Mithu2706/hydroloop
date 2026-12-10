@@ -3,7 +3,8 @@
 Reads:
     captures/method_comparison.csv   (compare_methods.py on data/demo)
     captures/leakage_check.json      (check_leakage.py)
-    captures/own_comparison.csv      (held-out comparison on data/own, once it exists)
+    captures/own_comparison.csv      (compare_own.py: held-out comparison on data/own, once it exists)
+    captures/own_comparison.json     (compare_own.py: which settings/model each method used)
 
     python vision/results_summary.py
 """
@@ -21,12 +22,15 @@ CAPTURES = ROOT / "captures"
 DEMO_CSV = CAPTURES / "method_comparison.csv"
 LEAK_JSON = CAPTURES / "leakage_check.json"
 OWN_CSV = CAPTURES / "own_comparison.csv"
+OWN_META = CAPTURES / "own_comparison.json"
 OUT_MD = CAPTURES / "RESULTS_SUMMARY.md"
 METHODS = ["OpenCV", "YOLO"]
 
 DEMO_LABEL = "Dataset images - NOT held-out (dataset is a few slides photographed repeatedly)"
 FAIR_LABEL = "Not possible - no independent images in this dataset"
 OWN_LABEL = "Held-out: our own samples"
+TUNED_DEMO_LABEL = "Dataset images - NOT held-out; settings tuned on these images"
+TUNED_OWN_INSAMPLE_LABEL = "Our own samples - settings tuned on these photos (in-sample, NOT held-out)"
 COLUMNS = ["Method", "Data", "Count agreement %", "MAE", "Fibre recall (classed as fibre)",
            "Fibre found as any type"]
 
@@ -61,25 +65,35 @@ def metrics(rows: list[dict], method: str, true_col: str = "labels", fibre_col: 
     }
 
 
+def methods_in(rows: list[dict] | None) -> list[str]:
+    """Method names present in comparison rows, in column order (from the '<name>_count' columns)."""
+    if not rows:
+        return []
+    return [c[: -len("_count")] for c in rows[0] if c.endswith("_count") and c not in ("labels_count",)]
+
+
 def fmt(v, suffix="") -> str:
     return "n/a" if v is None else f"{v}{suffix}"
 
 
-def table_rows(demo: list[dict] | None, own: list[dict] | None) -> list[list[str]]:
+def table_rows(demo: list[dict] | None, own: list[dict] | None, own_meta: dict | None = None) -> list[list[str]]:
     rows = []
-    for m in METHODS:
+    for m in (methods_in(demo) if demo else METHODS):
         if demo:
             s = metrics(demo, m)
-            rows.append([m, DEMO_LABEL, fmt(s["agreement"], "%"), fmt(s["mae"]),
+            label = TUNED_DEMO_LABEL if m == "Tuned" else DEMO_LABEL
+            rows.append([m, label, fmt(s["agreement"], "%"), fmt(s["mae"]),
                          fmt(s["fibre_recall"], "%"), fmt(s["fibre_any"], "%")])
         else:
             rows.append([m, DEMO_LABEL, "not run", "", "", ""])
     for m in METHODS:
         rows.append([m, FAIR_LABEL, "-", "-", "-", "-"])
     if own:
-        for m in METHODS:
+        in_sample = bool((own_meta or {}).get("methods", {}).get("Tuned_in_sample"))
+        for m in methods_in(own):
             s = metrics(own, m, true_col="total", fibre_col="fibres")
-            rows.append([m, OWN_LABEL, fmt(s["agreement"], "%"), fmt(s["mae"]),
+            label = TUNED_OWN_INSAMPLE_LABEL if (m == "Tuned" and in_sample) else OWN_LABEL
+            rows.append([m, label, fmt(s["agreement"], "%"), fmt(s["mae"]),
                          fmt(s["fibre_recall"], "%"), fmt(s["fibre_any"], "%")])
     return rows
 
@@ -117,25 +131,36 @@ test images were near-duplicates, so all of them would be removed: no independen
   test scene are in the training data. Any split of it (by folder or by scene) is leaky."""
 
 
-def own_section(own: list[dict] | None) -> str:
+def own_section(own: list[dict] | None, own_meta: dict | None = None) -> str:
     if not own:
         return (f"## {OWN_LABEL}\n\n_Pending: no photos yet. Add photos and hand counts to `data/own/` "
-                "(see `data/own/README.md`)._")
+                "(see `data/own/README.md`), then run `python vision/compare_own.py`._")
+    methods = methods_in(own)
+    used = (own_meta or {}).get("methods", {})
     lines = [f"## {OWN_LABEL}", "",
              f"{len(own)} photos taken by the team; counts are hand counts in `data/own/ground_truth.csv`. "
-             "Neither method has seen these images. Fibre recall here is count-based "
-             "(min(detected fibres, counted fibres) / counted fibres per photo), because the photos have no boxes.", "",
-             "| Photo | Hand count | OpenCV | YOLO | Fibres (hand) | OpenCV fibres | YOLO fibres |",
-             "|---|---|---|---|---|---|---|"]
+             "No method was trained or tuned on these photos"
+             + (" except **Tuned**, whose settings were tuned on them (its numbers are in-sample)"
+                if used.get("Tuned_in_sample") else "")
+             + ". Fibre recall here is count-based (min(detected fibres, counted fibres) / counted fibres per "
+             "photo), because the photos have no boxes, so it can't check that the right particles were found.", ""]
+    for m in methods:
+        if m in used:
+            lines.append(f"- **{m}**: {used[m]}")
+    lines += ["", "| Photo | Hand count | " + " | ".join(methods) + " | Fibres (hand) | "
+              + " | ".join(f"{m} fibres" for m in methods) + " |",
+              "|" + "---|" * (3 + 2 * len(methods))]
     for r in own:
-        lines.append(f"| {r['image']} | {r['total']} | {r['OpenCV_count']} | {r['YOLO_count']} | {r['fibres']} | "
-                     f"{r['OpenCV_fibres']} | {r['YOLO_fibres']} |")
+        lines.append(f"| {r['image']} | {r['total']} | " + " | ".join(str(r[f'{m}_count']) for m in methods)
+                     + f" | {r['fibres']} | " + " | ".join(str(r[f'{m}_fibres']) for m in methods) + " |")
     return "\n".join(lines)
 
 
-def build(demo, leak, own) -> tuple[str, str]:
-    rows = table_rows(demo, own)
+def build(demo, leak, own, own_meta=None) -> tuple[str, str]:
+    rows = table_rows(demo, own, own_meta)
     demo_n = len(demo) if demo else 0
+    tuned_note = ("\n- Tuned: the same OpenCV counter with `vision/best_params.json` (`vision/tune.py`), tuned on these same "
+                  "images, so its dataset numbers are in-sample." if "Tuned" in methods_in(demo) else "")
     md = f"""# HydroLoop results summary
 
 _Generated {date.today().isoformat()} by `vision/results_summary.py`._
@@ -149,13 +174,14 @@ _Generated {date.today().isoformat()} by `vision/results_summary.py`._
 - **Fibre recall (classed as fibre)** = share of labelled fibres matched by a detection the method called a
   fibre (detection box centre inside the label box). **Found as any type** ignores the class.
 - Demo set: {demo_n} images from the dataset's valid/test splits (`data/demo/`), labels from the dataset (all 4 classes).
-- OpenCV: classical image processing, never trained. YOLO: YOLOv8n trained 50 epochs on this dataset in Colab.
+- OpenCV: classical image processing, never trained, v0 settings. YOLO: YOLOv8n fine-tuned from COCO-pretrained
+  weights on this dataset in Colab (up to 50 epochs, early stopping).{tuned_note}
 
 ## Why there is no fair test on the dataset
 
 {leakage_text(leak)}
 
-{own_section(own)}
+{own_section(own, own_meta)}
 
 ## Limitations (honest note)
 
@@ -184,15 +210,18 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--demo", default=str(DEMO_CSV))
     ap.add_argument("--leak", default=str(LEAK_JSON))
     ap.add_argument("--own", default=str(OWN_CSV))
+    ap.add_argument("--own-meta", default=str(OWN_META))
     ap.add_argument("--out", default=str(OUT_MD))
     args = ap.parse_args(argv)
 
     demo = read_csv(Path(args.demo)) if Path(args.demo).exists() else None
     leak = json.loads(Path(args.leak).read_text(encoding="utf-8")) if Path(args.leak).exists() else None
     own = read_csv(Path(args.own)) if Path(args.own).exists() else None
+    own_meta = (json.loads(Path(args.own_meta).read_text(encoding="utf-8"))
+                if own and Path(args.own_meta).exists() else None)
     if not demo:
         print(f"warning: {args.demo} missing; run vision/compare_methods.py first", file=sys.stderr)
-    md, console = build(demo, leak, own)
+    md, console = build(demo, leak, own, own_meta)
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(md, encoding="utf-8")

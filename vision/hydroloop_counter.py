@@ -22,6 +22,14 @@ In bright mode, frames with a dark surround (a round microscope view) are detect
 automatically and only the lit view is searched, so its edge isn't counted as a
 particle. --no-view-mask turns this off.
 
+Settings
+--------
+All detection settings live in `Params`. The defaults are the v0 settings that produced the
+published results, so leaving the new flags off reproduces them exactly.
+
+    --params vision/best_params.json   load settings written by vision/tune.py
+    --fibre-shape skeleton             also class *curved* fibres as fibres (off by default)
+
 The pure functions (make_mask, detect, split_counts, apply_baseline,
 efficiency) have no side effects and are what the tests exercise.
 """
@@ -29,10 +37,13 @@ from __future__ import annotations
 
 import argparse
 import csv
+import heapq
 import json
+import math
 import sys
 import threading
 import time
+from dataclasses import asdict, dataclass, fields, replace
 from datetime import datetime
 from pathlib import Path
 
@@ -56,6 +67,68 @@ BATCH_COLUMNS = ["image", "mode", "count", "fragments", "fibres", "annotated_fil
 # BGR colours
 FRAGMENT_COLOUR = (0, 255, 0)  # green
 FIBRE_COLOUR = (255, 0, 0)     # blue
+
+FIBRE_SHAPES = ("rect", "skeleton")
+
+
+# --------------------------------------------------------------------------- settings
+
+@dataclass(frozen=True)
+class Params:
+    """Detection settings. The defaults are the v0 settings behind the published results."""
+
+    block: int = 31                     # bright mode: adaptive-threshold neighbourhood, px (odd, >= 3)
+    c: float = 10                       # bright mode: how much darker than its neighbourhood a pixel must be
+    open_px: int = 3                    # morphological open kernel, px (removes specks)
+    close_px: int = 3                   # morphological close kernel, px (joins small gaps)
+    min_area: float = 15                # particle area limits, px
+    max_area: float = 50000
+    fibre_aspect: float = FIBRE_ASPECT  # length/width at or above which a particle is a fibre
+    fibre_shape: str = "rect"           # "rect": min-area rectangle (v0). "skeleton": also measures
+                                        # length along the particle, so curved fibres count as fibres
+    fibre_uniform: float = 0.8          # skeleton only: area / (length x thickest point) a curved
+                                        # particle needs to count as a fibre (1 = evenly thick)
+
+    def __post_init__(self):
+        if self.block < 3 or self.block % 2 == 0:
+            raise ValueError(f"block must be an odd number >= 3, got {self.block}")
+        if self.open_px < 1 or self.close_px < 1:
+            raise ValueError("open_px and close_px must be >= 1")
+        if self.min_area < 0 or self.min_area > self.max_area:
+            raise ValueError(f"min_area ({self.min_area}) must be between 0 and max_area ({self.max_area})")
+        if self.fibre_aspect <= 1:
+            raise ValueError(f"fibre_aspect must be > 1, got {self.fibre_aspect}")
+        if not 0 <= self.fibre_uniform <= 1:
+            raise ValueError(f"fibre_uniform must be between 0 and 1, got {self.fibre_uniform}")
+        if self.fibre_shape not in FIBRE_SHAPES:
+            raise ValueError(f"fibre_shape must be one of {FIBRE_SHAPES}, got {self.fibre_shape!r}")
+
+
+DEFAULT_PARAMS = Params()
+PARAM_NAMES = tuple(f.name for f in fields(Params))
+
+
+def params_from_dict(d: dict) -> Params:
+    """Params from a dict. Accepts a bare dict or best_params.json ({"params": {...}, ...})."""
+    d = d.get("params", d)
+    unknown = set(d) - set(PARAM_NAMES)
+    if unknown:
+        raise ValueError(f"unknown setting(s): {', '.join(sorted(unknown))}")
+    types = {f.name: f.type for f in fields(Params)}
+    clean = {k: (int(v) if types[k] == "int" else str(v) if types[k] == "str" else float(v)) for k, v in d.items()}
+    return Params(**clean)
+
+
+def load_params(path: str | Path) -> Params:
+    """Read settings from a JSON file such as vision/best_params.json."""
+    path = Path(path)
+    if not path.exists():
+        raise FileNotFoundError(f"settings file not found: {path}")
+    return params_from_dict(json.loads(path.read_text(encoding="utf-8")))
+
+
+def params_dict(p: Params) -> dict:
+    return asdict(p)
 
 
 # --------------------------------------------------------------------------- detection (pure)
@@ -90,17 +163,19 @@ def view_mask(gray: np.ndarray) -> np.ndarray | None:
     return cv2.erode(view, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k, k)))
 
 
-def make_mask(image: np.ndarray, mode: str = "bright", ignore_outside_view: bool = True) -> np.ndarray:
+def make_mask(image: np.ndarray, mode: str = "bright", ignore_outside_view: bool = True,
+              params: Params | None = None) -> np.ndarray:
     """Return the cleaned binary mask (255 = particle) for an image.
 
     In bright mode, if the frame has a dark surround (a microscope view), everything outside
     the lit view is ignored unless ignore_outside_view is False.
     """
+    p = params or DEFAULT_PARAMS
     if mode == "bright":
         gray = image if image.ndim == 2 else cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
         blur = cv2.GaussianBlur(gray, (5, 5), 0)
         mask = cv2.adaptiveThreshold(
-            blur, 255, cv2.ADAPTIVE_THRESH_GAUSSIAN_C, cv2.THRESH_BINARY_INV, 31, 10
+            blur, 255, cv2.ADAPTIVE_THRESH_GAUSSIAN_C, cv2.THRESH_BINARY_INV, p.block, p.c
         )
         view = view_mask(gray) if ignore_outside_view else None
         if view is not None:
@@ -113,45 +188,196 @@ def make_mask(image: np.ndarray, mode: str = "bright", ignore_outside_view: bool
         mask = cv2.bitwise_or(low, high)
     else:
         raise ValueError(f"unknown mode {mode!r}, expected 'bright' or 'fluor'")
-    mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, KERNEL)
-    mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, KERNEL)
+    mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, np.ones((p.open_px, p.open_px), np.uint8))
+    mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, np.ones((p.close_px, p.close_px), np.uint8))
     return mask
 
 
-def classify(contour: np.ndarray) -> dict:
-    """Measure one contour with cv2.minAreaRect and label it fibre or fragment."""
+# --------------------------------------------------------------------------- fibre shape (skeleton)
+
+def thin(binary: np.ndarray) -> np.ndarray:
+    """Zhang-Suen thinning: reduce a binary shape (nonzero = foreground) to a 1-px-wide skeleton.
+
+    Plain NumPy, so it needs no opencv-contrib or scikit-image. Returns a uint8 0/1 array.
+    """
+    im = np.pad((binary > 0).astype(np.uint8), 1)
+    while True:
+        changed = False
+        for step in (0, 1):
+            p2, p3, p4 = im[:-2, 1:-1], im[:-2, 2:], im[1:-1, 2:]
+            p5, p6, p7 = im[2:, 2:], im[2:, 1:-1], im[2:, :-2]
+            p8, p9 = im[1:-1, :-2], im[:-2, :-2]
+            ring = [p2, p3, p4, p5, p6, p7, p8, p9, p2]
+            b = sum(n.astype(np.int16) for n in ring[:8])
+            a = sum(((ring[i] == 0) & (ring[i + 1] == 1)).astype(np.int16) for i in range(8))
+            if step == 0:
+                c1, c2 = (p2 & p4 & p6) == 0, (p4 & p6 & p8) == 0
+            else:
+                c1, c2 = (p2 & p4 & p8) == 0, (p2 & p6 & p8) == 0
+            core = im[1:-1, 1:-1]
+            remove = (core == 1) & (b >= 2) & (b <= 6) & (a == 1) & c1 & c2
+            if remove.any():
+                core[remove] = 0  # core is a view, so this updates im
+                changed = True
+        if not changed:
+            return im[1:-1, 1:-1]
+
+
+_STEPS = [(-1, -1, math.sqrt(2)), (-1, 0, 1.0), (-1, 1, math.sqrt(2)), (0, -1, 1.0),
+          (0, 1, 1.0), (1, -1, math.sqrt(2)), (1, 0, 1.0), (1, 1, math.sqrt(2))]
+
+
+def skeleton_length(skel: np.ndarray) -> float:
+    """Longest path along a skeleton, in px (diagonal steps count sqrt 2).
+
+    Uses the longest of the shortest paths (two Dijkstra passes), so short side-branches from
+    jagged edges don't add to the length. Exact for tree-shaped skeletons, close for loops.
+    """
+    pts = list(zip(*np.nonzero(skel)))
+    if len(pts) < 2:
+        return 0.0
+    on = set(pts)
+
+    def farthest(start):
+        dist = {start: 0.0}
+        heap = [(0.0, start)]
+        while heap:
+            d, (y, x) = heapq.heappop(heap)
+            if d > dist[(y, x)]:
+                continue
+            for dy, dx, w in _STEPS:
+                n = (y + dy, x + dx)
+                if n in on and d + w < dist.get(n, math.inf):
+                    dist[n] = d + w
+                    heapq.heappush(heap, (d + w, n))
+        end = max(dist, key=dist.get)
+        return end, dist[end]
+
+    end, _ = farthest(pts[0])
+    _, length = farthest(end)
+    return length
+
+
+def skeleton_shape(region: np.ndarray) -> tuple[float, float]:
+    """(length, width) in px of one particle's binary region, measured along its skeleton.
+
+    length: the longest path along the centre line (skeleton) plus one width, because thinning
+    trims about half a width off each end. A curled fibre gives its length along the curve,
+    not the size of its bounding box.
+    width: the particle's thickest point (twice the largest distance from the centre line to
+    the edge). Using the thickest point, not the average, keeps tapering shards and wedges as
+    fragments: a fibre is about equally thick along its whole length.
+    A straight 40x10 bar gives about 40x10; a disc gives about 1:1.
+    """
+    if not np.any(region):
+        return 0.0, 0.0
+    padded = np.pad((region > 0).astype(np.uint8), 1)
+    skel = thin(padded)
+    s = skeleton_length(skel)
+    half = cv2.distanceTransform(padded, cv2.DIST_L2, 5)[skel > 0]
+    width = max(2.0 * float(half.max()) - 1.0, 1.0) if half.size else 1.0
+    return s + width, width
+
+
+SOLID_GAP_SHARE = 0.25  # the hull gap must be at least this share of the region to be checked
+GAP_PAD = 6             # px of background sampled around the hull
+
+
+def encloses_particle(gray: np.ndarray, contour: np.ndarray) -> bool:
+    """True if the space a curved outline wraps around is itself particle-coloured.
+
+    The adaptive threshold only marks the rim of particles wider than its block, and a broken
+    rim gives a thin C-shaped outline. A real curved fibre wraps around background; a broken rim
+    wraps around the rest of the dark (or, in fluor mode, bright) particle. Compares the mean
+    grey level of the wrapped gap with the outline's and with the background just outside.
+    """
+    x, y, bw, bh = cv2.boundingRect(contour)
+    x0, y0 = max(x - GAP_PAD, 0), max(y - GAP_PAD, 0)
+    x1, y1 = min(x + bw + GAP_PAD, gray.shape[1]), min(y + bh + GAP_PAD, gray.shape[0])
+    crop = gray[y0:y1, x0:x1].astype(np.float32)
+    region = np.zeros(crop.shape, np.uint8)
+    cv2.drawContours(region, [contour], -1, 1, -1, offset=(-x0, -y0))
+    hull = np.zeros(crop.shape, np.uint8)
+    cv2.drawContours(hull, [cv2.convexHull(contour)], -1, 1, -1, offset=(-x0, -y0))
+    gap = (hull == 1) & (region == 0)
+    if gap.sum() < SOLID_GAP_SHARE * region.sum():
+        return False
+    ring = (cv2.dilate(hull, np.ones((2 * GAP_PAD - 1,) * 2, np.uint8)) == 1) & (hull == 0)
+    if not ring.any():
+        return False
+    m_region, m_gap, m_bg = crop[region == 1].mean(), crop[gap].mean(), crop[ring].mean()
+    return abs(m_gap - m_region) < 0.5 * abs(m_bg - m_region)
+
+
+def classify(contour: np.ndarray, params: Params | None = None, gray: np.ndarray | None = None) -> dict:
+    """Measure one contour and label it fibre or fragment.
+
+    "rect" shape (default): length/width of the min-area rectangle, as in v0.
+    "skeleton" shape: additionally measures length along the particle's centre line. A curved
+    particle counts as a fibre if that length is at least fibre_aspect x its thickest point AND it
+    is evenly thick (area / (length x thickest point) >= fibre_uniform), so crescents, wedges and
+    notched blobs stay fragments. Straight fibres are still caught by the rectangle, as in v0.
+    gray (the grey image) lets it reject broken rims of large particles (see encloses_particle).
+    """
+    p = params or DEFAULT_PARAMS
     (cx, cy), (w, h), angle = cv2.minAreaRect(contour)
     long_px = max(w, h)
     short_px = max(min(w, h), 1.0)  # avoid divide-by-zero on 1-px-wide lines
     aspect = long_px / short_px
-    return {
-        "kind": "fibre" if aspect >= FIBRE_ASPECT else "fragment",
+    out = {
         "area_px": float(cv2.contourArea(contour)),
         "long_px": float(long_px),
         "short_px": float(min(w, h)),
         "aspect": float(aspect),
         "center": (float(cx), float(cy)),
         "angle": float(angle),
+        "shape": "rect",
     }
+    if p.fibre_shape == "skeleton" and not (gray is not None and encloses_particle(gray, contour)):
+        x, y, bw, bh = cv2.boundingRect(contour)
+        # Filled outline, not the mask: the adaptive threshold often leaves particles wider than
+        # its block hollow (only the rim is darker than its surroundings), and a hollow ring
+        # would thin to a long loop and look like a fibre.
+        own = np.zeros((bh, bw), np.uint8)
+        cv2.drawContours(own, [contour], -1, 1, -1, offset=(-x, -y))
+        length, width = skeleton_shape(own)
+        uniform = np.count_nonzero(own) / (length * width) if length * width > 0 else 0.0
+        if uniform >= p.fibre_uniform and length / max(width, 1.0) > aspect:
+            out.update(long_px=float(length), short_px=float(width),
+                       aspect=float(length / max(width, 1.0)), shape="skeleton")
+    out["kind"] = "fibre" if out["aspect"] >= p.fibre_aspect else "fragment"
+    return out
 
 
 def detect(
     image: np.ndarray,
     mode: str = "bright",
-    min_area: float = 15,
-    max_area: float = 50000,
+    min_area: float | None = None,
+    max_area: float | None = None,
     ignore_outside_view: bool = True,
+    params: Params | None = None,
 ) -> tuple[list[dict], np.ndarray]:
-    """Detect particles. Returns (particles, mask); each particle also carries its 'contour'."""
-    mask = make_mask(image, mode, ignore_outside_view)
+    """Detect particles. Returns (particles, mask); each particle also carries its 'contour'.
+
+    params holds every setting (default: the v0 settings); min_area / max_area, if given,
+    override the ones in params.
+    """
+    p = params or DEFAULT_PARAMS
+    if min_area is not None or max_area is not None:
+        p = replace(p, min_area=p.min_area if min_area is None else min_area,
+                    max_area=p.max_area if max_area is None else max_area)
+    mask = make_mask(image, mode, ignore_outside_view, p)
     contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    gray = None
+    if p.fibre_shape == "skeleton":
+        gray = image if image.ndim == 2 else cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
     particles = []
     for c in contours:
         area = cv2.contourArea(c)
-        if min_area <= area <= max_area:
-            p = classify(c)
-            p["contour"] = c
-            particles.append(p)
+        if p.min_area <= area <= p.max_area:
+            part = classify(c, p, gray)
+            part["contour"] = c
+            particles.append(part)
     return particles, mask
 
 
@@ -238,6 +464,15 @@ def write_image(path: str | Path, image: np.ndarray) -> Path:
     return path
 
 
+def project_path(path: str | Path) -> str:
+    """Path as written to logs and CSVs: relative to the project when inside it, so saved files
+    don't contain personal folder names; unchanged otherwise."""
+    try:
+        return Path(path).resolve().relative_to(ROOT).as_posix()
+    except ValueError:
+        return str(path)
+
+
 def stamp() -> str:
     return datetime.now().strftime("%Y%m%d_%H%M%S")
 
@@ -297,9 +532,10 @@ class Esp32Sender:
 
 # --------------------------------------------------------------------------- headless / batch
 
-def analyse(image, mode, min_area, max_area, um_per_px=0, baseline=0, ignore_outside_view=True):
+def analyse(image, mode, min_area=None, max_area=None, um_per_px=0, baseline=0, ignore_outside_view=True,
+            params: Params | None = None):
     """Detect + count + annotate one image. Returns (result_dict, annotated_image)."""
-    particles, _ = detect(image, mode, min_area, max_area, ignore_outside_view)
+    particles, _ = detect(image, mode, min_area, max_area, ignore_outside_view, params)
     fragments, fibres = split_counts(particles)
     result = {
         "mode": mode,
@@ -321,17 +557,17 @@ def analyse(image, mode, min_area, max_area, um_per_px=0, baseline=0, ignore_out
 def run_headless(args, out_dir: Path = CAPTURES_DIR) -> dict:
     src = Path(args.source)
     image = read_image(src)
-    result, annotated = analyse(image, args.mode, args.min_area, args.max_area, args.um_per_px,
-                                ignore_outside_view=args.view_mask)
+    result, annotated = analyse(image, args.mode, um_per_px=args.um_per_px,
+                                ignore_outside_view=args.view_mask, params=resolve_params(args))
     out_file = write_image(Path(out_dir) / f"{src.stem}_annotated.png", annotated)
-    result = {"image": str(src), "annotated_file": str(out_file), **result}
+    result = {"image": str(src), "annotated_file": project_path(out_file), **result}
     if args.esp32:
         result["esp32_status"] = send_count(args.esp32, result["count"])
     log_event(args.log, {
         "timestamp": datetime.now().isoformat(timespec="seconds"), "event": "headless",
         "mode": args.mode, "raw_count": result["raw_count"], "baseline": 0, "count": result["count"],
         "fragments": result["fragments"], "fibres": result["fibres"],
-        "esp32_status": result.get("esp32_status", "disabled"), "image_file": str(out_file),
+        "esp32_status": result.get("esp32_status", "disabled"), "image_file": project_path(out_file),
     })
     return result
 
@@ -341,6 +577,7 @@ def run_batch(args, out_dir: Path = CAPTURES_DIR) -> Path:
     if not folder.is_dir():
         raise NotADirectoryError(f"--batch folder not found: {folder}")
     images = sorted(p for p in folder.iterdir() if p.suffix.lower() in IMAGE_EXTS)
+    params = resolve_params(args)
     out_dir = Path(out_dir)
     csv_path = out_dir / "batch_results.csv"
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -353,13 +590,13 @@ def run_batch(args, out_dir: Path = CAPTURES_DIR) -> Path:
             except FileNotFoundError as e:
                 print(f"skip: {e}", file=sys.stderr)
                 continue
-            result, annotated = analyse(image, args.mode, args.min_area, args.max_area, args.um_per_px,
-                                        ignore_outside_view=args.view_mask)
+            result, annotated = analyse(image, args.mode, um_per_px=args.um_per_px,
+                                        ignore_outside_view=args.view_mask, params=params)
             out_file = write_image(out_dir / f"{img_path.stem}_annotated.png", annotated)
             writer.writerow({
                 "image": str(img_path), "mode": args.mode, "count": result["count"],
                 "fragments": result["fragments"], "fibres": result["fibres"],
-                "annotated_file": str(out_file),
+                "annotated_file": project_path(out_file),
             })
             print(f"{img_path.name}: {result['count']} "
                   f"({result['fragments']} fragments, {result['fibres']} fibres)")
@@ -390,6 +627,7 @@ def open_source(source: str):
 
 def run_live(args) -> None:
     next_frame, release = open_source(args.source)
+    params = resolve_params(args)
     sender = Esp32Sender(args.esp32)
     baseline = 0
     inlet = outlet = None
@@ -413,7 +651,7 @@ def run_live(args) -> None:
             if frame is None:
                 print("source ended")
                 break
-            particles, mask = detect(frame, args.mode, args.min_area, args.max_area, args.view_mask)
+            particles, mask = detect(frame, args.mode, ignore_outside_view=args.view_mask, params=params)
             raw = len(particles)
             count = apply_baseline(raw, baseline)
             fragments, fibres = split_counts(particles)
@@ -459,7 +697,7 @@ def run_live(args) -> None:
                     msg += "\nremoval efficiency: " + (
                         "n/a (set inlet first, inlet must be > 0)" if eff is None else f"{eff:.1f}%")
                 print(msg)
-                log_event(args.log, row(event, str(path)))
+                log_event(args.log, row(event, project_path(path)))
             if cv2.getWindowProperty(main_win, cv2.WND_PROP_VISIBLE) < 1:
                 break
     finally:
@@ -469,12 +707,26 @@ def run_live(args) -> None:
 
 # --------------------------------------------------------------------------- CLI
 
+def resolve_params(args) -> Params:
+    """v0 defaults, then --params file, then --min-area / --max-area / --fibre-shape."""
+    p = load_params(args.params) if getattr(args, "params", None) else DEFAULT_PARAMS
+    over = {k: v for k, v in (("min_area", getattr(args, "min_area", None)),
+                              ("max_area", getattr(args, "max_area", None)),
+                              ("fibre_shape", getattr(args, "fibre_shape", None))) if v is not None}
+    return replace(p, **over) if over else p
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(description="HydroLoop microplastic particle counter")
     p.add_argument("--source", default="0", help="webcam index or image path (default 0)")
     p.add_argument("--mode", choices=["bright", "fluor"], default="bright")
-    p.add_argument("--min-area", type=float, default=15, help="min contour area in px (default 15)")
-    p.add_argument("--max-area", type=float, default=50000, help="max contour area in px (default 50000)")
+    p.add_argument("--min-area", type=float, default=None, help="min contour area in px (default 15)")
+    p.add_argument("--max-area", type=float, default=None, help="max contour area in px (default 50000)")
+    p.add_argument("--params", default=None,
+                   help="JSON settings file, e.g. vision/best_params.json from vision/tune.py "
+                        "(default: the v0 settings)")
+    p.add_argument("--fibre-shape", choices=FIBRE_SHAPES, default=None,
+                   help="rect (v0 default) or skeleton (also classes curved fibres as fibres)")
     p.add_argument("--um-per-px", type=float, default=0, help="microns per pixel; 0 hides sizes")
     p.add_argument("--esp32", default=None, help="ESP32 host[:port] to send counts to")
     p.add_argument("--send-every", type=float, default=3.0, help="seconds between sends/log rows")
@@ -488,8 +740,16 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
-    if args.min_area > args.max_area:
-        print("error: --min-area is larger than --max-area", file=sys.stderr)
+    try:
+        resolve_params(args)
+    except FileNotFoundError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 1
+    except ValueError as e:
+        if args.min_area is not None and args.max_area is not None and args.min_area > args.max_area:
+            print("error: --min-area is larger than --max-area", file=sys.stderr)
+        else:
+            print(f"error: {e}", file=sys.stderr)
         return 2
     try:
         if args.batch:

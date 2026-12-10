@@ -340,7 +340,7 @@ def slide_next() -> str:
   <div class="kicker">Next steps &middot; HydroLoop v1</div>
   <h2 style="margin-bottom:60px">From working software to a working loop</h2>
   <div style="display:flex;gap:34px">
-    {step("Nile Red staining", "Plastics glow orange under blue light, so we can tell them apart from sand and natural fibres (fluor mode is ready in the code).")}
+    {step("Nile Red staining", "Most plastics glow orange under blue light, unlike sand. Organic matter can stain too, so we cross-check by microscope (fluor mode is ready in the code).")}
     {step("Own-sample testing", "Photograph and hand-count our own water samples: the fair test for both OpenCV and the AI model.")}
     {step("Real ESP32 loop", "Write and flash the ESP32 firmware, connect the real pump and filter, and close the detect &rarr; act loop.")}
     {step("Solar power", "Run the ESP32 and pump from a solar panel and battery, so HydroLoop works off-grid.")}

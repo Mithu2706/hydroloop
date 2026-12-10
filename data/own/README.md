@@ -50,10 +50,19 @@ One row per photo:
 **Delete the `EXAMPLE_sample01.jpg` row** before running the comparison. Rows whose photo isn't
 in this folder are skipped with a warning.
 
-When the photos and counts are ready, ask for the held-out comparison. It will run both methods,
-save annotated images to `captures/own/opencv/` and `captures/own/yolo/`, make side-by-side images
-in `captures/video/own_<name>.png`, and add a "Held-out: our own samples" section to
-`captures/RESULTS_SUMMARY.md`.
+When the photos and counts are ready, run the held-out comparison:
+
+    python vision/compare_own.py
+
+It runs the OpenCV counter (v0 settings), the counter with the tuned settings in
+`vision/best_params.json` ("Tuned", tuned on the dataset images, never on these photos) and YOLO.
+It saves annotated images to `captures/own/opencv/`, `captures/own/tuned/` and `captures/own/yolo/`,
+side-by-side images to `captures/video/own_<name>.png`, the numbers to `captures/own_comparison.csv`,
+and adds a "Held-out: our own samples" section to `captures/RESULTS_SUMMARY.md`.
+
+Don't tune on these photos (`vision/tune.py --images data/own`) before running the comparison you
+report: settings tuned on the same photos make that photo set in-sample, and the summary will
+label the Tuned row "NOT held-out".
 
 Note: the YOLO model was trained on microscope images, while these will be phone photos on white
 paper, so expect it to do worse here than on the dataset images. That is exactly what this test

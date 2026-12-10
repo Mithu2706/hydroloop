@@ -15,6 +15,7 @@ captures/video/method_comparison.png (1920x1080, for the demo video).
 
     python vision/compare_methods.py
     python vision/compare_methods.py --model models/best.onnx --conf 0.4
+    python vision/compare_methods.py --params vision/best_params.json   # adds a "Tuned" OpenCV column
 """
 from __future__ import annotations
 
@@ -50,8 +51,8 @@ Method = Callable[[np.ndarray], dict]    # image -> {"total": int, "boxes": [(ki
 
 # --------------------------------------------------------------------------- methods
 
-def opencv_method(image: np.ndarray) -> dict:
-    particles, _ = hc.detect(image)
+def opencv_method(image: np.ndarray, params: hc.Params | None = None) -> dict:
+    particles, _ = hc.detect(image, params=params)
     boxes = []
     for p in particles:
         x, y, w, h = cv2.boundingRect(p["contour"])
@@ -243,6 +244,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--labels-root", default=str(LABELS_ROOT), help="dataset folder with data.yaml and */labels")
     ap.add_argument("--model", default=None, help="best.pt or best.onnx (default: models/best.pt, then .onnx)")
     ap.add_argument("--conf", type=float, default=0.25)
+    ap.add_argument("--params", default=None,
+                    help="also run OpenCV with these settings (e.g. vision/best_params.json) as 'Tuned'")
     ap.add_argument("--out", default=str(OUT_CSV))
     ap.add_argument("--chart", default=str(CHART))
     args = ap.parse_args(argv)
@@ -259,6 +262,13 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     methods = {"OpenCV": opencv_method, "YOLO": yolo_method(detector)}
+    if args.params:
+        try:
+            tuned = hc.load_params(args.params)
+        except (FileNotFoundError, ValueError) as e:
+            print(f"error: {e}", file=sys.stderr)
+            return 1
+        methods["Tuned"] = lambda image: opencv_method(image, tuned)
     rows = compare_images(read_csv(Path(args.truth)), Path(args.demo), Path(args.labels_root), methods)
     if not rows:
         print("error: no images in ground_truth.csv", file=sys.stderr)

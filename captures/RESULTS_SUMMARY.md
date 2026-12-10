@@ -16,7 +16,8 @@ _Generated 2026-12-10 by `vision/results_summary.py`._
 - **Fibre recall (classed as fibre)** = share of labelled fibres matched by a detection the method called a
   fibre (detection box centre inside the label box). **Found as any type** ignores the class.
 - Demo set: 10 images from the dataset's valid/test splits (`data/demo/`), labels from the dataset (all 4 classes).
-- OpenCV: classical image processing, never trained. YOLO: YOLOv8n trained 50 epochs on this dataset in Colab.
+- OpenCV: classical image processing, never trained, v0 settings. YOLO: YOLOv8n fine-tuned from COCO-pretrained
+  weights on this dataset in Colab (up to 50 epochs, early stopping).
 
 ## Why there is no fair test on the dataset
 
@@ -37,7 +38,7 @@ test images were near-duplicates, so all of them would be removed: no independen
 
 ## Held-out: our own samples
 
-_Pending: no photos yet. Add photos and hand counts to `data/own/` (see `data/own/README.md`)._
+_Pending: no photos yet. Add photos and hand counts to `data/own/` (see `data/own/README.md`), then run `python vision/compare_own.py`._
 
 ## Limitations (honest note)
 
