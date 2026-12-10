@@ -3,3 +3,9 @@ __pycache__/
 data/raw/
 captures/*.png
 .env
+firmware/**/secrets.h
+.pytest_cache/
+*.pyc
+.DS_Store
+.env.*
+.streamlit/secrets.toml

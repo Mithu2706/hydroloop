@@ -35,6 +35,14 @@ KIND_PREFIXES = {"fib": "fibre", "frag": "fragment", "film": "film",
 KINDS = ["fibre", "fragment", "bead", "film", "other"]
 
 
+def project_path(path: str | Path) -> str:
+    """Relative to the project when inside it (no personal folder names in saved CSVs)."""
+    try:
+        return Path(path).resolve().relative_to(ROOT).as_posix()
+    except ValueError:
+        return str(path)
+
+
 def kind_for(class_name: str) -> str:
     n = class_name.lower()
     return next((k for pre, k in KIND_PREFIXES.items() if n.startswith(pre)), "other")
@@ -139,7 +147,7 @@ def run(args) -> list[dict]:
         ok, buf = cv2.imencode(".png", annotated)
         if ok:
             buf.tofile(str(out_file))
-        results.append({"image": str(img_path), "annotated_file": str(out_file), **result})
+        results.append({"image": str(img_path), "annotated_file": project_path(out_file), **result})
         if not args.json:
             parts = ", ".join(f"{n} {result['counts'][n]}"
                               + (f" (conf {result['mean_confidence'][n]:.2f})" if n in result["mean_confidence"] else "")

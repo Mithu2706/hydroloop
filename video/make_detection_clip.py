@@ -24,8 +24,11 @@ DEMO = ROOT / "data" / "demo"
 OUT = ROOT / "captures" / "video" / "detection.mp4"
 W, H, FPS = 1920, 1080, 30
 BG, TEXT, MUTED, BLUE, GREEN, CARD = (15, 17, 21), (242, 242, 242), (154, 163, 178), (106, 171, 241), (10, 172, 35), (24, 27, 34)
-FONT = Path("C:/Windows/Fonts/arial.ttf")
-FONT_B = Path("C:/Windows/Fonts/arialbd.ttf")
+FONT = next((p for p in (Path("C:/Windows/Fonts/arial.ttf"), Path("/System/Library/Fonts/Supplemental/Arial.ttf"))
+             if p.exists()), Path("C:/Windows/Fonts/arial.ttf"))
+FONT_B = next((p for p in (Path("C:/Windows/Fonts/arialbd.ttf"),
+                           Path("/System/Library/Fonts/Supplemental/Arial Bold.ttf")) if p.exists()),
+              Path("C:/Windows/Fonts/arialbd.ttf"))
 IMG = 860  # displayed image size
 
 

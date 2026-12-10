@@ -1,2 +1,2 @@
 timestamp,event,mode,raw_count,baseline,count,fragments,fibres,inlet,outlet,removal_efficiency_pct,esp32_status,image_file
-2026-12-09T20:32:10,headless,bright,11,0,11,7,4,,,,disabled,C:\Mithuna\hydraloop\captures\synthetic_3_mixed_annotated.png
+2026-12-09T20:32:10,headless,bright,11,0,11,7,4,,,,disabled,captures/synthetic_3_mixed_annotated.png

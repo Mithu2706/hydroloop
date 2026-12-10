@@ -1,8 +1,8 @@
 """Record the ESP32 simulator dashboard to captures/video/simulator.webm.
 
 Starts simulator/mock_esp32.py, opens http://127.0.0.1:5000 in headless Chromium at 1920x1080 with
-video recording on, runs vision/demo_sequence.py (scripted counts: rise, hold, fall, so the pump turns
-ON then OFF), records about --seconds, then stops only the processes this script started.
+video recording on, runs vision/demo_sequence.py (scripted counts and turbidity: rise, hold, fall, so the pump
+turns ON then OFF), records about --seconds, then stops only the processes this script started.
 
     python video/record_simulator.py
 """
@@ -71,7 +71,7 @@ def record(seconds: float, out: Path) -> Path:
             t0 = time.monotonic()
             time.sleep(3)
             seq = subprocess.Popen([PY, str(ROOT / "vision" / "demo_sequence.py"), "--esp32", f"{HOST}:{PORT}",
-                                    "--no-reset"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+                                    "--no-reset", "--with-turbidity"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
             print(f"started demo_sequence (pid {seq.pid})")
             lines = seq.stdout.read().splitlines()
             seq.wait()

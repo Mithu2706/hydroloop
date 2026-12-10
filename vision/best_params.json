@@ -1,0 +1,109 @@
+{
+  "params": {
+    "block": 51,
+    "c": 12,
+    "open_px": 3,
+    "close_px": 3,
+    "min_area": 30,
+    "max_area": 50000,
+    "fibre_aspect": 3.0,
+    "fibre_shape": "skeleton",
+    "fibre_uniform": 0.8
+  },
+  "tuned_on": "data/demo (10 images, dataset images - not held-out)",
+  "objective": "0.5 x count agreement + 0.5 x fibre-count agreement",
+  "score_in_sample": {
+    "count_agreement_pct": 90.8,
+    "fibre_count_agreement_pct": 98.3,
+    "mae": 1.4,
+    "score": 94.6
+  },
+  "score_leave_one_out": {
+    "count_agreement_pct": 90.8,
+    "fibre_count_agreement_pct": 96.7,
+    "mae": 1.4,
+    "score": 93.7
+  },
+  "v0_defaults_score": {
+    "count_agreement_pct": 82.0,
+    "fibre_count_agreement_pct": 25.0,
+    "mae": 2.6,
+    "score": 53.5
+  },
+  "configs_tried": 1440,
+  "mode": "bright",
+  "date": "2026-12-10",
+  "note": "In-sample scores are optimistic (settings picked on these images). Leave-one-out is fairer but still optimistic on the dataset (repeated slides). Fibre-count agreement also overstates fibre detection: a fibre broken into pieces can make up for a missed one, so check fibres particle by particle (compare_methods.py --params). Quote only held-out results.",
+  "per_image": [
+    {
+      "image": "250-b_png_jpg.rf.02f65a89b1ab592a1a9f964604a39a1f.jpg",
+      "true": 18,
+      "true_fibres": 5,
+      "count": 16,
+      "fibres": 5
+    },
+    {
+      "image": "230-b_png_jpg.rf.982b2f9b50284daf4d38435217505427.jpg",
+      "true": 13,
+      "true_fibres": 5,
+      "count": 16,
+      "fibres": 5
+    },
+    {
+      "image": "240-b_png_jpg.rf.3046ff4b6b3bb22681b414828c4f530f.jpg",
+      "true": 17,
+      "true_fibres": 5,
+      "count": 16,
+      "fibres": 5
+    },
+    {
+      "image": "20_png_jpg.rf.db6a13d4b1117c0e64eb3e438abbe0a0.jpg",
+      "true": 17,
+      "true_fibres": 6,
+      "count": 16,
+      "fibres": 6
+    },
+    {
+      "image": "19_png_jpg.rf.77318e217e53c216bd2967b815af0b03.jpg",
+      "true": 15,
+      "true_fibres": 6,
+      "count": 15,
+      "fibres": 6
+    },
+    {
+      "image": "18_png_jpg.rf.aac61200fa970372498b31a6e3371b99.jpg",
+      "true": 13,
+      "true_fibres": 6,
+      "count": 14,
+      "fibres": 6
+    },
+    {
+      "image": "50_png_jpg.rf.a14b1e29d819644d572c87db96468925.jpg",
+      "true": 17,
+      "true_fibres": 6,
+      "count": 17,
+      "fibres": 6
+    },
+    {
+      "image": "17_png_jpg.rf.fed3b4b3f7736e3de742e61bd3c8f32e.jpg",
+      "true": 11,
+      "true_fibres": 6,
+      "count": 13,
+      "fibres": 6
+    },
+    {
+      "image": "375-c_png_jpg.rf.95467a83258eb0f14c9e8d01d2eed662.jpg",
+      "true": 20,
+      "true_fibres": 6,
+      "count": 16,
+      "fibres": 5
+    },
+    {
+      "image": "74_png_jpg.rf.81cb3bc5d41611b4d6ca81db6bea6aad.jpg",
+      "true": 16,
+      "true_fibres": 6,
+      "count": 16,
+      "fibres": 6
+    }
+  ]
+}
