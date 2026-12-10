@@ -1,0 +1,11 @@
+image,true_count,detected_count,abs_error,agreement_pct,true_fibres,detected_fibres,true_fragments,detected_fragments
+17_png_jpg.rf.fed3b4b3f7736e3de742e61bd3c8f32e.jpg,11,14,3,72.7,6,2,1,12
+18_png_jpg.rf.aac61200fa970372498b31a6e3371b99.jpg,13,15,2,84.6,6,2,1,13
+19_png_jpg.rf.77318e217e53c216bd2967b815af0b03.jpg,15,16,1,93.3,6,2,1,14
+20_png_jpg.rf.db6a13d4b1117c0e64eb3e438abbe0a0.jpg,17,17,0,100.0,6,2,1,15
+230-b_png_jpg.rf.982b2f9b50284daf4d38435217505427.jpg,13,21,8,38.5,5,0,1,21
+240-b_png_jpg.rf.3046ff4b6b3bb22681b414828c4f530f.jpg,17,21,4,76.5,5,0,3,21
+250-b_png_jpg.rf.02f65a89b1ab592a1a9f964604a39a1f.jpg,18,21,3,83.3,5,0,5,21
+375-c_png_jpg.rf.95467a83258eb0f14c9e8d01d2eed662.jpg,20,19,1,95.0,6,1,5,18
+50_png_jpg.rf.a14b1e29d819644d572c87db96468925.jpg,17,19,2,88.2,6,3,2,16
+74_png_jpg.rf.81cb3bc5d41611b4d6ca81db6bea6aad.jpg,16,18,2,87.5,6,3,3,15

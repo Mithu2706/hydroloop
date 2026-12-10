@@ -1,0 +1,11 @@
+image,total,fiber,film,fragment,pallet,fiber_mean_conf,film_mean_conf,fragment_mean_conf,pallet_mean_conf,kind_fibre,kind_fragment,kind_bead,kind_film,kind_other,annotated_file
+data\demo\17_png_jpg.rf.fed3b4b3f7736e3de742e61bd3c8f32e.jpg,13,6,2,1,4,0.858,0.921,0.903,0.618,6,1,4,2,0,C:\Mithuna\hydraloop\captures\yolo\17_png_jpg.rf.fed3b4b3f7736e3de742e61bd3c8f32e_yolo.png
+data\demo\18_png_jpg.rf.aac61200fa970372498b31a6e3371b99.jpg,15,6,3,1,5,0.858,0.921,0.909,0.66,6,1,5,3,0,C:\Mithuna\hydraloop\captures\yolo\18_png_jpg.rf.aac61200fa970372498b31a6e3371b99_yolo.png
+data\demo\19_png_jpg.rf.77318e217e53c216bd2967b815af0b03.jpg,17,6,4,1,6,0.854,0.924,0.906,0.671,6,1,6,4,0,C:\Mithuna\hydraloop\captures\yolo\19_png_jpg.rf.77318e217e53c216bd2967b815af0b03_yolo.png
+data\demo\20_png_jpg.rf.db6a13d4b1117c0e64eb3e438abbe0a0.jpg,19,6,5,1,7,0.856,0.922,0.906,0.667,6,1,7,5,0,C:\Mithuna\hydraloop\captures\yolo\20_png_jpg.rf.db6a13d4b1117c0e64eb3e438abbe0a0_yolo.png
+data\demo\230-b_png_jpg.rf.982b2f9b50284daf4d38435217505427.jpg,16,5,5,1,5,0.923,0.922,0.922,0.676,5,1,5,5,0,C:\Mithuna\hydraloop\captures\yolo\230-b_png_jpg.rf.982b2f9b50284daf4d38435217505427_yolo.png
+data\demo\240-b_png_jpg.rf.3046ff4b6b3bb22681b414828c4f530f.jpg,18,5,5,3,5,0.923,0.922,0.924,0.682,5,3,5,5,0,C:\Mithuna\hydraloop\captures\yolo\240-b_png_jpg.rf.3046ff4b6b3bb22681b414828c4f530f_yolo.png
+data\demo\250-b_png_jpg.rf.02f65a89b1ab592a1a9f964604a39a1f.jpg,20,5,5,5,5,0.923,0.922,0.918,0.682,5,5,5,5,0,C:\Mithuna\hydraloop\captures\yolo\250-b_png_jpg.rf.02f65a89b1ab592a1a9f964604a39a1f_yolo.png
+data\demo\375-c_png_jpg.rf.95467a83258eb0f14c9e8d01d2eed662.jpg,21,6,5,5,5,0.855,0.926,0.91,0.665,6,5,5,5,0,C:\Mithuna\hydraloop\captures\yolo\375-c_png_jpg.rf.95467a83258eb0f14c9e8d01d2eed662_yolo.png
+data\demo\50_png_jpg.rf.a14b1e29d819644d572c87db96468925.jpg,19,6,5,2,6,0.856,0.923,0.914,0.667,6,2,6,5,0,C:\Mithuna\hydraloop\captures\yolo\50_png_jpg.rf.a14b1e29d819644d572c87db96468925_yolo.png
+data\demo\74_png_jpg.rf.81cb3bc5d41611b4d6ca81db6bea6aad.jpg,18,6,4,3,5,0.855,0.923,0.914,0.666,6,3,5,4,0,C:\Mithuna\hydraloop\captures\yolo\74_png_jpg.rf.81cb3bc5d41611b4d6ca81db6bea6aad_yolo.png

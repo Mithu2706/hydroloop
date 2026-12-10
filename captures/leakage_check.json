@@ -1,0 +1,34 @@
+{
+  "dataset": "data\\raw\\hina-sediment",
+  "date": "2026-12-10",
+  "test_images": 55,
+  "train_valid_images": 829,
+  "phash64_whole": {
+    "threshold": 8,
+    "test_within_threshold": 55,
+    "nearest_train_valid": {
+      "min": 0,
+      "median": 0.0,
+      "max": 0
+    },
+    "test_vs_test": {
+      "min": 0,
+      "median": 2.0,
+      "max": 6
+    }
+  },
+  "phash256_view": {
+    "threshold": 4,
+    "test_within_threshold": 55,
+    "nearest_train_valid": {
+      "min": 0,
+      "median": 0.0,
+      "max": 2
+    },
+    "test_vs_test": {
+      "min": 0,
+      "median": 8.0,
+      "max": 20
+    }
+  }
+}
