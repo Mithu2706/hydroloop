@@ -7,6 +7,9 @@ through a filter. This repository is the v0 prototype from Team ArchiTechs (eYIC
 > "Suspected" matters: the counter finds particles by shape and contrast and cannot tell plastic
 > from sand or natural fibres. That needs a stain (Nile Red, `--mode fluor`) or spectroscopy.
 
+For a plain-language walkthrough of what is done, how each part works and what is left, see the
+[v0 progress report](docs/HydroLoop_v0_progress_report.pdf) (PDF, 16 pages).
+
 ## What is built, simulated and planned
 
 | Part | Status |
@@ -165,6 +168,7 @@ notebooks/   Colab notebook that trained the YOLO model
 data/demo/   10 dataset images + label counts (CC BY 4.0), synthetic test images
 data/own/    our own photos and hand counts (held-out test set)
 captures/    results, logs and video assets
+docs/        v0 progress report (PDF)
 video/       scripts that build the demo video and voiceover script
 tests/       pytest suite, including a C++ harness for the firmware's pump rule
 ```
